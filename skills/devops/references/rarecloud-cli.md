@@ -2,7 +2,7 @@
 
 # RareCloud CLI commands
 
-All 320 commands of the `rarecloud` CLI, from its own `--help`.
+All 334 commands of the `rarecloud` CLI, from its own `--help`.
 Run `rarecloud <command> --help` for the flags of one command.
 
 ## rarecloud 2fa
@@ -105,7 +105,8 @@ Run `rarecloud <command> --help` for the flags of one command.
 - `rarecloud domain nameservers`: View or update a domain's nameservers (aliases: `ns`)
 - `rarecloud domain nameservers get`: Show a domain's nameservers
 - `rarecloud domain nameservers update`: Replace a domain's nameservers (2-5 required)
-- `rarecloud domain register`: Register a new domain (places an order + invoice; fulfils on payment)
+- `rarecloud domain quote`: Price one or more domains with VAT and show how much credit to add (orders nothing)
+- `rarecloud domain register`: Register one or more domains (places an order + invoice; fulfils on payment)
 - `rarecloud domain renew`: Renew a domain (optionally toggle auto-renew)
 - `rarecloud domain tld-pricing`: Show register / transfer / renew prices per TLD (aliases: `pricing`, `tlds`)
 - `rarecloud domain transfer`: Transfer a domain in (places an order; needs the EPP/auth code)
@@ -196,20 +197,28 @@ Run `rarecloud <command> --help` for the flags of one command.
 - `rarecloud proxy auto-rotation`: Automatic IP rotation of a mobile line
 - `rarecloud proxy auto-rotation get`: Show the auto-rotation setting
 - `rarecloud proxy auto-rotation set`: Set auto-rotation (interval 5 to 1440 minutes)
+- `rarecloud proxy auto-top-up`: Show or change the automatic top-up of a Residential Proxies Global plan
 - `rarecloud proxy bandwidth`: Show bandwidth usage of a GB residential plan
 - `rarecloud proxy cancel`: Cancel a proxy at the end of its paid term (needs --yes)
 - `rarecloud proxy catalog`: Residential proxy catalog: ISP tiers, locations, options and GB plans
 - `rarecloud proxy check`: Live check: exit IP, ISP, location, up/down and latency per proxy
-- `rarecloud proxy credentials`: Change or regenerate the proxy username and password (aliases: `creds`)
+- `rarecloud proxy countries`: List countries that have ISP Proxies Global locations
+- `rarecloud proxy credentials`: Show the Residential Proxies Global login, or change or regenerate a proxy username and password (aliases: `creds`)
 - `rarecloud proxy credentials regenerate`: Generate new random credentials (mobile 4G and multisim lines only)
 - `rarecloud proxy credentials set`: Set the proxy username and password (password read from stdin)
 - `rarecloud proxy export`: Print the proxy list (includes credentials)
 - `rarecloud proxy format`: Switch an ISP proxy between HTTP/HTTPS and SOCKS5 (needs --yes)
+- `rarecloud proxy geo`: List the Residential Proxies Global targeting values (countries, regions, cities, ISPs)
 - `rarecloud proxy get`: Show one proxy service
+- `rarecloud proxy ips`: List the IPs of an ISP Proxies Global plan with their location and changes left
 - `rarecloud proxy list`: List your proxy services
+- `rarecloud proxy locations`: Search ISP Proxies Global locations (country, state, city, ISP, available IPs)
 - `rarecloud proxy mobile`: Mobile proxy reference data
 - `rarecloud proxy mobile prices`: Mobile proxy order prices per kind and location, in your billing currency
+- `rarecloud proxy move`: Move one IP of an ISP Proxies Global plan to another location
+- `rarecloud proxy move-many`: Move many IPs of an ISP Proxies Global plan at once
 - `rarecloud proxy order`: Order a proxy plan (shows the price first; needs --yes to place it)
+- `rarecloud proxy place`: Place unplaced IPs of an ISP Proxies Global plan in locations
 - `rarecloud proxy renew`: Renew a proxy for another term (charged to your account; needs --yes)
 - `rarecloud proxy replacement`: Included IP replacements (ISP plans only) (aliases: `replacements`)
 - `rarecloud proxy replacement list`: Show the monthly replacement allowance and past requests
@@ -229,6 +238,8 @@ Run `rarecloud <command> --help` for the flags of one command.
 - `rarecloud proxy tags clear`: Remove all tags from a proxy
 - `rarecloud proxy tags list`: List the tags in use on your proxies, with counts
 - `rarecloud proxy tags set`: Replace a proxy's tags
+- `rarecloud proxy top-up`: Add GB to a Residential Proxies Global plan
+- `rarecloud proxy usage`: Show the traffic of an ISP Proxies Global plan (bandwidth and requests)
 - `rarecloud proxy vpn-config`: Download the VPN connect file of a mobile VPN line (contains its keys)
 - `rarecloud proxy whitelist`: Manage the IP whitelist of a proxy service (aliases: `wl`)
 - `rarecloud proxy whitelist add`: Whitelist an IPv4 or IPv6 address
@@ -298,6 +309,7 @@ Run `rarecloud <command> --help` for the flags of one command.
 - `rarecloud server backup`: Manage server backups (for snapshots see `server snapshot`)
 - `rarecloud server backup create`: Create a new backup
 - `rarecloud server backup list`: List backups for a server
+- `rarecloud server billing-cycle`: Move a legacy VPS to a longer billing cycle (list, quote, or --confirm to create the invoice)
 - `rarecloud server cancel`: Request cancellation of a legacy VPS or hosting service (needs --yes)
 - `rarecloud server check`: Check whether a server order would be accepted, without creating anything
 - `rarecloud server console`: Get the web console (noVNC) URL for a server
@@ -361,6 +373,11 @@ Run `rarecloud <command> --help` for the flags of one command.
 - `rarecloud server tag set`: Replace a cloud VM's tags with the given ones
 - `rarecloud server upgrade`: Upgrade or downgrade a legacy VPS to another product (--quote to price it, --yes to order)
 - `rarecloud server upgrade-options`: List the products a legacy VPS can be upgraded or downgraded to
+
+## rarecloud skills
+
+- `rarecloud skills`: Add RareCloud's open-source Agent Skills to your AI coding agent
+- `rarecloud skills install`: Install the RareCloud agent skills for your AI coding agent (runs npx)
 
 ## rarecloud snapshot
 

@@ -2,7 +2,7 @@
 
 # RareCloud API operations
 
-All 282 operations of the RareCloud API contract, grouped by tag.
+All 288 operations of the RareCloud API contract, grouped by tag.
 Paths are relative to `https://api.rarecloud.io/v1`, `https://console.rarecloud.io/api/v1`.
 
 ## Health
@@ -49,6 +49,8 @@ Paths are relative to `https://api.rarecloud.io/v1`, `https://console.rarecloud.
 - `GET /account/emails`: emails RareCloud sent you (list; ?id= returns one with HTML body)
 - `GET /account/limits`: Get resource limits + current usage
 - `POST /account/password`: Change account password
+- `GET /account/social-identities`: List linked sign-in providers
+- `DELETE /account/social-identities/{provider}`: Unlink a sign-in provider
 - `GET /account/ssh-keys`: List account SSH keys
 - `POST /account/ssh-keys`: Register an account SSH key
 - `DELETE /account/ssh-keys/{id}`: Delete an account SSH key
@@ -115,6 +117,8 @@ Paths are relative to `https://api.rarecloud.io/v1`, `https://console.rarecloud.
 - `GET /domains`: List your domains
 - `POST /domains`: Register a domain
 - `GET /domains/availability`: Check domain availability
+- `POST /domains/bulk`: Register several domains in one order
+- `POST /domains/quote`: Quote domains: price, availability and real-credit check
 - `GET /domains/tld-pricing`: List TLD pricing
 - `POST /domains/transfers`: Transfer a domain in
 - `GET /domains/{id}`: Get a domain
@@ -143,6 +147,8 @@ Paths are relative to `https://api.rarecloud.io/v1`, `https://console.rarecloud.
 - `PUT /services/{id}/autorenew`: Opt a service out of (enabled:false) or back into (enabled:true) automatic renewal from balance.
 - `GET /services/{id}/backups`
 - `POST /services/{id}/backups`
+- `GET /services/{id}/billing-cycle`: The longer billing cycles this legacy service can move to, each with its price and new due date
+- `POST /services/{id}/billing-cycle`: Quote (confirm=false, default) or confirm a change to a longer billing cycle of the same plan on a legacy service (confirm=true creates the invoice)
 - `POST /services/{id}/cancel`: File a cancellation request (billing stops; the service is then terminated)
 - `GET /services/{id}/console`
 - `GET /services/{id}/console/ws`: noVNC WebSocket proxy (not available yet, returns 426).

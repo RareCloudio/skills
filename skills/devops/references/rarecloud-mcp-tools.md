@@ -2,7 +2,7 @@
 
 # RareCloud MCP tools
 
-All 224 tools of the RareCloud MCP server, by product area.
+All 229 tools of the RareCloud MCP server, by product area.
 A tool marked "needs `confirm: true`" refuses and makes no API call until the call carries `confirm: true`; pass it only after the user has approved the action.
 A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key when you retry the same request.
 
@@ -157,7 +157,8 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 
 ## AI sandboxes
 
-- `rarecloud:list_sandbox_templates`: List the templates a sandbox can be created from (python, node, base) with their size (vcpu, ramGb, diskGb), the image each runs, and the price per hour in EUR and USD (billed per second).
+- `rarecloud:list_sandbox_templates`: List the templates a sandbox can be created from (python, node, base) with their default size (defaultSize, vcpu, ramGb, diskGb), the image each runs, and the price per hour at that size in EUR and USD (billed per second).
+- `rarecloud:list_sandbox_sizes`: List the sizes a sandbox can be created at (xs, s, m, l, xl, 2xl), independent of the template: for each its slug, label, vcpu, ramGb, diskGb, the price per hour (hourlyCents in EUR, plus accountCurrency and accountHourlyCents in the account's own currency; billed per second), default (the size a create with neither template nor size gets) and available (false while the cluster cannot run that size yet).
 - `rarecloud:list_sandboxes`: List the AI Sandboxes this account owns: id, name, status, template, image, labels, envKeys (the NAMES of its environment variables; values are never returned), networkBlocked, run (null = interactive), createdAt, timeoutMs and expiresAt (when it stops and is deleted automatically).
 - `rarecloud:get_sandbox`: Get one AI Sandbox: status (and statusReason while an image is pulling or failed to pull), template, image, name, labels, envKeys (names only, never values), networkBlocked, run, createdAt, timeoutMs and expiresAt.
 - `rarecloud:create_sandbox`: Create an isolated AI Sandbox (a short-lived container for running code). (needs `confirm: true`; takes `idempotency_key`)
@@ -180,6 +181,8 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 
 - `rarecloud:list_upgrade_options`: Plans (and billing cycles with prices) a service could be upgraded/downgraded to, from its product group.
 - `rarecloud:upgrade_service`: Create an upgrade order moving a service to a new product/plan. (needs `confirm: true`; takes `idempotency_key`)
+- `rarecloud:list_billing_cycle_options`: The longer billing cycles a legacy VPS service can move to on its own plan, each with its price and new due date.
+- `rarecloud:change_billing_cycle`: Move a legacy VPS service to a longer billing cycle of the same plan. (needs `confirm: true`; takes `idempotency_key`)
 - `rarecloud:renew_service`: Ensure a renewal invoice exists for a service (renew the current term). (needs `confirm: true`; takes `idempotency_key`)
 - `rarecloud:get_service_autorenew`: Get whether a service auto-renews from account balance ({enabled}).
 - `rarecloud:set_service_autorenew`: Toggle auto-renew (renew automatically from account balance) for a service.
@@ -203,7 +206,9 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 - `rarecloud:get_domain_management`: Get the combined management snapshot for an owned domain in one call: status, expiry, auto-renew, WHOIS ID protection, nameservers, and transfer lock (per-registrar fields are null when the registrar exposes no API for them).
 - `rarecloud:check_domain_availability`: Check whether a domain name is available to register: a pre-purchase WHOIS availability lookup for a single domain.
 - `rarecloud:get_tld_pricing`: List register / transfer / renew prices per TLD, in the account currency.
+- `rarecloud:quote_domains`: Quote up to 20 domains before ordering them: price, availability and whether real credit covers the total.
 - `rarecloud:register_domain`: Register a new domain name. (needs `confirm: true`; takes `idempotency_key`)
+- `rarecloud:register_domains`: Register several domains (up to 20) in ONE order and ONE invoice. (needs `confirm: true`; takes `idempotency_key`)
 - `rarecloud:transfer_domain`: Transfer a domain in from another registrar. (needs `confirm: true`; takes `idempotency_key`)
 - `rarecloud:renew_domain`: Renew an owned domain. (needs `confirm: true`; takes `idempotency_key`)
 - `rarecloud:manage_domain`: Dispatch a single domain management action. (needs `confirm: true`)

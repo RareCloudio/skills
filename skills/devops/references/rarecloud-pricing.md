@@ -18,9 +18,10 @@ person has an account.
   `cloud-volume`, `cloud-loadbalancer`, `cloud-reserved-ip`, `server`, `hosting`, `proxy`,
   `domain`) and `GET /catalog/products/{sku}/details`. Terraform: the `rarecloud_catalog_plan`
   and `rarecloud_product` data sources. The listings take a `currency` query parameter.
-- **AI Sandboxes:** `rarecloud sandbox sizes` or `GET /sandboxes/sizes` give the price per hour
-  of every size; `rarecloud:list_sandbox_templates` gives each template's price at its default
-  size only. With a token, both answer in the account's currency.
+- **AI Sandboxes:** `rarecloud:list_sandbox_sizes`, `rarecloud sandbox sizes` or
+  `GET /sandboxes/sizes` give the price per hour of every size; `rarecloud:list_sandbox_templates`
+  gives each template's price at its default size only. With a token, they answer in the
+  account's currency.
 - **Object Storage:** the catalog lists it as the product `object-storage` (kind
   `cloud_object_storage`). `rarecloud:get_catalog_plan` with that sku,
   `rarecloud catalog details object-storage`, or `GET /catalog/products/object-storage` return
@@ -28,7 +29,11 @@ person has an account.
   the card in force for the account. The public page https://rarecloud.io/object-storage/ is a
   fallback only.
 - **Container Registry:** `rarecloud:list_registry_tiers`.
-- **Domains:** `rarecloud:get_tld_pricing` (register, transfer and renew per TLD).
+- **Domains:** `rarecloud:get_tld_pricing` (register, transfer and renew per TLD). For the
+  domains the person actually wants, `rarecloud:quote_domains` (`rarecloud domain quote`) prices
+  up to 20 at once with VAT, checks availability for a registration and says whether the
+  account's credit covers the total. It needs a token with `domains:read`, and domains are paid
+  from credit only, never from promotional bonus.
 - **Proxies:** `rarecloud:get_proxy_catalog`, and `rarecloud proxy mobile prices` for mobile lines.
 - **What the account is spending now:** `rarecloud:get_billing_state` (month to date, burn per
   hour, how long the balance lasts), `rarecloud:list_invoices`, `rarecloud:get_credit_balance`.

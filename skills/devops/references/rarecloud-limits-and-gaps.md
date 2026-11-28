@@ -24,9 +24,9 @@ and change when a request is approved, so read them; do not assume a default.
   request wants it), and how far each pool can really scale. A pool whose maximum does not fit
   still deploys and scales as far as it can. `available: false` means it could not be worked
   out, which is not the same as "does not fit".
-- **AI Sandboxes:** which sizes run right now is live data: `rarecloud sandbox sizes` or
-  `GET /sandboxes/sizes`. A size that is not available answers 409 `size_unavailable`, and
-  retrying the same request does not help; pick a smaller one.
+- **AI Sandboxes:** which sizes run right now is live data: `rarecloud:list_sandbox_sizes`,
+  `rarecloud sandbox sizes` or `GET /sandboxes/sizes`. A size that is not available answers 409
+  `size_unavailable`, and retrying the same request does not help; pick a smaller one.
 - **Rate limits:** each token has its own requests-per-minute limit. A 429 carries
   `Retry-After`; wait that long.
 
@@ -75,8 +75,7 @@ pretend a workaround is the same as the real thing.
   classic VPS in another location.
 - **No Windows cloud server.** Cloud VM images are Linux (`rarecloud:list_images`). Windows is
   available as a classic VPS, which is prepaid for a fixed term rather than billed by the hour.
-- **Smaller things that come up:** AI Sandboxes have no preview URLs; `rarecloud:create_sandbox`
-  only makes the default size (the CLI and API take a size).
+- **Smaller things that come up:** AI Sandboxes have no preview URLs.
 
 ## Sending email from a Cloud VM
 
