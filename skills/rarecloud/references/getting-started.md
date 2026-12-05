@@ -1,13 +1,14 @@
 # Getting started on RareCloud
 
-The goal: the person has an account, an API token scoped to the job and stored where the tools
-read it, and enough funds when the account needs them. Three steps need the person: create the
-account, create an API token, add funds. Everything after that you can do with the tools.
+The goal: the person has an account, a connected assistant (remote MCP with browser OAuth, or a
+scoped API token stored where local tools read it), and enough funds when the account needs them.
+Three steps need the person: create the account, connect the assistant (or create an API token),
+and add funds. Everything after that you can do with the tools.
 
 ## What you can check yourself
 
-- If `rarecloud:` MCP tools are in the session, a token exists. `rarecloud:get_account` shows
-  which account it belongs to.
+- If `rarecloud:` MCP tools are in the session, a connection is in place. `rarecloud:get_account`
+  shows which account it belongs to.
 - With the CLI, `rarecloud auth whoami` prints the email of the token's owner.
 - To see whether an environment variable is set without printing it:
   `test -n "$RARECLOUD_TOKEN" && echo set`.
@@ -21,7 +22,31 @@ is their identity, their email address and their payment relationship. If they l
 their email is not verified, `rarecloud:resend_email_verification` sends the email again (it
 needs `account:write`).
 
-## 2. Create an API token (the person, in the console)
+## 2. Connect your assistant (remote MCP OAuth, recommended) or create an API token
+
+### Recommended: Remote MCP with browser OAuth (nothing to install)
+
+For MCP clients that support remote Streamable HTTP servers with OAuth 2.1, the person needs no
+Node.js and no API token to paste. They point their client at:
+
+`https://api.rarecloud.io/mcp`
+
+- **Claude.ai / Claude Desktop:** Settings, Connectors, Add custom connector, paste
+  `https://api.rarecloud.io/mcp`, click Connect, then sign in and pick scopes in the browser.
+- **Google Antigravity:** add `https://api.rarecloud.io/mcp` as a remote MCP server and complete
+  the browser sign-in.
+- **Claude Code:** run `claude mcp add --transport http rarecloud https://api.rarecloud.io/mcp`
+  (add `-s user` for every project), then run `/mcp`, pick `rarecloud`, and choose Authenticate.
+- **Cursor:** add `"url": "https://api.rarecloud.io/mcp"` under `mcpServers.rarecloud` in
+  `~/.cursor/mcp.json` (or `.cursor/mcp.json`) and sign in when prompted.
+
+The consent screen pre-selects `services:read`, `services:write`, `billing:read`, `tickets:read`
+and `account:read`, offers Select all / Reset to default, and never grants `tokens:*` or `*`. The
+approved app appears in **Account, API tokens** as *Connected app: \<name\>* with a Disconnect
+button. Headless HTTP agents without a browser can send `Authorization: Bearer rc_pat_...` with
+`Accept: application/json, text/event-stream` to the same URL.
+
+### Alternative: create a personal API token (local `npx` MCP, CLI, Terraform, REST API)
 
 In the console: **Account, then API tokens, then New token**; the direct page is
 https://console.rarecloud.io/account/api. They give it a name, pick its
@@ -51,8 +76,9 @@ and acts needs both. An expiry date is a good habit for a token an agent holds.
 
 Tell the person where to put it; do not take it through the chat.
 
-- **MCP server** (`@rarecloudio/mcp-server`, needs Node.js 21 or newer). It reads
-  `RARECLOUD_API_TOKEN`. In Claude Code the person runs, in their own terminal:
+- **Local MCP server** (`@rarecloudio/mcp-server`, needs Node.js 21 or newer, alternative to remote
+  OAuth above). It reads `RARECLOUD_API_TOKEN`. In Claude Code the person runs, in their own
+  terminal:
   `claude mcp add rarecloud -e RARECLOUD_API_TOKEN=<their token> -- npx -y @rarecloudio/mcp-server`
   (add `-s user` for every project). Claude Desktop, Cursor and Windsurf take the same server
   in their JSON config, with the token under `env`. The client usually has to reload before

@@ -41,7 +41,7 @@ person wants their infrastructure kept as code.
 
 | Tool | Reach for it when | When not to choose it | What it cannot do |
 |---|---|---|---|
-| MCP server `@rarecloudio/mcp-server`, tools written `rarecloud:<tool>` | Its tools are in this session. Typed calls, a confirm gate on risky writes, safe retries built in | It is not connected, or the step needs local files or a shell | Passwords and 2FA, sub-users, API tokens, payment methods, top-ups, paying invoices, the per-resource API access switch |
+| MCP server (remote `https://api.rarecloud.io/mcp` via OAuth, or local `@rarecloudio/mcp-server` via `npx`), tools written `rarecloud:<tool>` | Its tools are in this session. Typed calls, a confirm gate on risky writes, safe retries built in | It is not connected, or the step needs local files or a shell | Passwords and 2FA, sub-users, API tokens, payment methods, top-ups, paying invoices, the per-resource API access switch |
 | CLI `rarecloud` | MCP is absent, the work is a script or CI job, or it needs something MCP lacks (the web console URL, a top-up payment link, managing ISP Proxies Global or Residential Proxies Global plans) | The person wants the result tracked as code | The API access switch. It ships `rarecloud token create`, `list` and `revoke`, but the API takes token management only from a signed-in console session, so they are refused while the CLI runs on a token. Use `-o json` for anything you parse |
 | REST API | Neither tool is installed, or you only need public catalog reads, which need no token | A tool already wraps the call, with retries and idempotency done for you | Token management needs a signed-in console session |
 | Terraform provider `rarecloudio/rarecloud` | The person wants infrastructure as code, or already has `.tf` files | One-off actions; classic VPS, proxies, tickets and payments are not in it | On a server, `plan` (a resize) and `tags` change in place and `name` is set once (the provider does not rename an existing server); changing the region, image, SSH key, user data or private network replaces the server and its disk. A resize done outside Terraform is not read back |
@@ -55,18 +55,21 @@ or field is in none of them, say so and take another path rather than inventing 
 
 ## Before you start
 
-Account work needs an API token. If `rarecloud:` tools are in the session, there is one: the
-MCP server does not start without it. Otherwise see whether `RARECLOUD_TOKEN` is set (the CLI
-and Terraform read it) without printing it, or run `rarecloud auth whoami`.
+Account work needs either a remote MCP OAuth connection (`https://api.rarecloud.io/mcp`) or a
+personal API token. If `rarecloud:` tools are in the session, the connection is already in place.
+Otherwise see whether `RARECLOUD_TOKEN` is set (the CLI and Terraform read it) without printing
+it, or run `rarecloud auth whoami`.
 
-With no token, stop before anything that touches the account and send the person to
+With neither connected, stop before anything that touches the account and send the person to
 [getting-started.md](rarecloud-getting-started.md): what they do in the browser and the
-console, and how they put the token where the tools read it. Never ask them to paste a token
-or password into the chat. Public catalog reads need no token, so questions about plans,
-regions, images and prices can still be answered right away.
+console, and how to connect over remote MCP OAuth (recommended, nothing to install) or put a
+personal token where local tools read it. Never ask them to paste a token or password into the
+chat. Public catalog reads need no token, so questions about plans, regions, images and prices can
+still be answered right away.
 
-A `PERMISSION_DENIED` answer means the token lacks a scope. Scopes match exactly, so
-`services:write` does not include `services:read`; tell the person which scope to add.
+A `PERMISSION_DENIED` answer means the connection or token lacks a scope. Scopes match exactly, so
+`services:write` does not include `services:read`; tell the person which scope to grant (reconnect
+over OAuth with that scope ticked, or add it on a personal API token).
 
 ## How to work here
 

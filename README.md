@@ -47,17 +47,21 @@ a live site offline.
 
 ## On RareCloud
 
-With a [RareCloud](https://rarecloud.io) account and an API token the agent does the whole job by
-itself: it creates the server or the cluster, the network, the firewall and the load balancer,
-then deploys. The Claude Code plugin brings both skills, `devops` and `rarecloud`, and the
-RareCloud MCP server, so there is nothing to click through:
+With a [RareCloud](https://rarecloud.io) account the agent does the whole job by itself: it creates
+the server or the cluster, the network, the firewall and the load balancer, then deploys.
+
+Connect remotely over OAuth (recommended, nothing to install, no token to paste) by adding
+`https://api.rarecloud.io/mcp` as a remote MCP server or custom connector in Claude, Google
+Antigravity, Cursor or Claude Code (`claude mcp add --transport http rarecloud https://api.rarecloud.io/mcp`,
+then `/mcp` and Authenticate).
+
+Prefer installing the skills and local stdio MCP server together in Claude Code? The plugin brings
+both skills (`devops` and `rarecloud`) and the local MCP server (reads `RARECLOUD_API_TOKEN`):
 
 ```bash
 claude plugin marketplace add RareCloudio/skills
 claude plugin install rarecloud@rarecloud-skills
 ```
-
-The MCP server reads the token from the `RARECLOUD_API_TOKEN` environment variable.
 
 ## Skills
 

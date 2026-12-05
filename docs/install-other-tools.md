@@ -2,7 +2,7 @@
 
 The skills in this repository follow the open Agent Skills format, so other coding agents can load them too. This page gives the install steps for three of them, taken from each tool's own documentation.
 
-The MCP server needs a RareCloud API token, which you create in the console at https://console.rarecloud.io/account/api. Never paste it into a chat or commit it to a file. The skills work without it; only the MCP tools need it.
+The hosted remote MCP server (`https://api.rarecloud.io/mcp`) uses browser OAuth login with no API token to paste. If you run the local stdio MCP server (`@rarecloudio/mcp-server` via plugins or `npx`) instead, it needs a RareCloud personal API token from https://console.rarecloud.io/account/api (never paste it into a chat or commit it to a file). The skills themselves work without a token.
 
 ## Gemini CLI
 
@@ -30,7 +30,9 @@ Documentation: https://geminicli.com/docs/extensions/reference/ and https://gemi
 
 ## Google Antigravity
 
-Antigravity installs plugins from a GitHub repository. This repository ships `.antigravity-plugin/plugin.json` and `mcp_config.json`, so the plugin brings both skills and the MCP server:
+To connect the RareCloud MCP server in Antigravity with no local install and no token to paste, add `https://api.rarecloud.io/mcp` as a remote MCP server and complete the OAuth sign-in in your browser.
+
+Antigravity also installs plugins from a GitHub repository. This repository ships `.antigravity-plugin/plugin.json` and `mcp_config.json`, so the plugin brings both skills and the local stdio MCP server:
 
 ```bash
 agy plugin install https://github.com/RareCloudio/skills
