@@ -78,23 +78,29 @@ and acts needs both. An expiry date is a good habit for a token an agent holds.
 
 Tell the person where to put it; do not take it through the chat.
 
-- **Local MCP server** (`@rarecloudio/mcp-server`, needs Node.js 21 or newer, alternative to remote
-  OAuth above). It reads `RARECLOUD_API_TOKEN`. In Claude Code the person runs, in their own
-  terminal:
-  `claude mcp add rarecloud -e RARECLOUD_API_TOKEN=<their token> -- npx -y @rarecloudio/mcp-server`
-  (add `-s user` for every project). Claude Desktop, Cursor and Windsurf take the same server
-  in their JSON config, with the token under `env`. The client usually has to reload before
-  the tools appear; until then the CLI or the API can do the work.
+- **Local MCP server** (`@rarecloudio/mcp-server`, needs Node.js 21 or newer). The remote OAuth
+  connection above is simpler and leaves no token on the machine, so offer it first. The local
+  server reads `RARECLOUD_API_TOKEN`. Keep the token off command lines, where the shell history
+  and the process list keep it: the person saves it in a file only they can read (for example
+  `~/.config/rarecloud/env`, mode 0600, holding `export RARECLOUD_API_TOKEN=...`) that their
+  shell profile loads, and the client's config names the variable instead of the value. In
+  Claude Code that is a `.mcp.json` like the one RareCloud ships with these skills:
+  `{"mcpServers": {"rarecloud": {"command": "npx", "args": ["-y", "@rarecloudio/mcp-server@0.11.0"], "env": {"RARECLOUD_API_TOKEN": "${RARECLOUD_API_TOKEN}"}}}}`,
+  which Claude Code fills from the environment when it starts. Cursor, Windsurf and Claude
+  Desktop take the same server in their JSON config. Pin the version, as above, so a new release
+  does not run before someone chose it; move the pin on purpose. The client usually has to
+  reload before the tools appear; until then the CLI or the API can do the work.
 - **CLI and Terraform** read `RARECLOUD_TOKEN`, a different name from the MCP server's. The
-  person can export it in their shell profile, or run `rarecloud auth login` and paste it
-  there, which saves it to a file only they can read. Terraform takes it from the same
-  variable; keep it out of `.tf` files.
+  person can export it from the same file their shell profile loads, or run
+  `rarecloud auth login` in their own terminal and paste it there, which saves it to a file only
+  they can read. Terraform takes it from the same variable; keep it out of `.tf` files.
 - Installing the CLI: `brew install rarecloudio/tap/rarecloud`, or a release from
   https://github.com/RareCloudio/rarecloud-cli/releases. The Terraform provider is
   `rarecloudio/rarecloud` on the Terraform Registry.
 
-If the person pastes a token into the chat anyway, do not repeat it, and suggest they revoke it
-(Account, then API tokens) and make a new one, since the conversation now holds it.
+If the person pastes a token into the chat anyway, do not repeat it: it is exposed, so suggest
+they revoke it (Account, then API tokens) and make a new one, since the conversation now holds it.
+The same goes for a token printed by any tool or command.
 
 ## 3. Add funds (the person pays)
 

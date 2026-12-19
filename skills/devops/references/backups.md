@@ -122,14 +122,27 @@ local folder. Install it from the distribution (Debian 12 ships 0.14, Ubuntu 24.
 or as the release binary from the project's GitHub releases, checked against its published
 checksums; the commands below work on both, but newer releases have better exit codes.
 
-Ask the person for a bucket used only for backups and a key limited to that bucket. Then fill
-[templates/restic-backup.env.example](../templates/restic-backup.env.example) into
+Ask the person to create a bucket used only for backups and a key limited to that bucket, and
+to keep the key out of the chat: it goes from their storage console straight into the file on
+the server. Make that file from
+[templates/restic-backup.env.example](../templates/restic-backup.env.example) as
 `/etc/restic-backup/shop.env` (mode 0600; the values that join it to the Compose file are in
-[first-deploy.md](first-deploy.md), step 8) and make the repository password:
+[first-deploy.md](first-deploy.md), step 8), with the two key lines left empty, and make the
+repository password:
 
 ```
 install -d -m 0700 /etc/restic-backup
+install -m 0600 /dev/null /etc/restic-backup/shop.env    # then write the template into it
 (umask 077 && openssl rand -base64 32 > /etc/restic-backup/shop.password)
+```
+
+The person fills `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=` in their own session on the
+server, with `sudoedit /etc/restic-backup/shop.env`, which keeps the owner and mode. Check that
+they did by counting, not by reading, then create the repository:
+
+```
+grep -c '^AWS_SECRET_ACCESS_KEY=.\+' /etc/restic-backup/shop.env   # 1 once filled, 0 before
+grep -c '^AWS_ACCESS_KEY_ID=.\+' /etc/restic-backup/shop.env
 set -a; . /etc/restic-backup/shop.env; set +a
 restic init
 ```

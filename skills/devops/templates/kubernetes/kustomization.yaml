@@ -1,11 +1,16 @@
 # Ties the app's manifests together, puts them all in the app's namespace and makes the
 # ConfigMap the Deployment reads. See references/kubernetes.md.
 #
+# The namespace itself (namespace.yaml) is not listed: a person applies it once, with their own
+# credential, before the first apply. So a pipeline that applies this kustomization needs no
+# cluster-wide right and cannot change the namespace's Pod Security labels (references/ci-cd.md).
+#
 # Placeholders, with the sample values the template is checked with:
 #   <APP>  the app's name, also the namespace (sample: shop)
 #
 # Look before applying, and name the context you checked (<CONTEXT>) on every command:
 #   kubectl kustomize .
+#   kubectl --context <CONTEXT> apply -f namespace.yaml    # once
 #   kubectl --context <CONTEXT> diff -k .
 #   kubectl --context <CONTEXT> apply -k .
 #
@@ -16,7 +21,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: <APP>
 resources:
-  - namespace.yaml
   - deployment.yaml
   - service.yaml
   - issuer.yaml

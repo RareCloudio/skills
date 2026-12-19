@@ -27,12 +27,18 @@ released in 2022 and 2023; install Caddy from its own signed repository instead:
 
 ```
 apt install -y curl gpg
-curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
-  | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+key=$(mktemp)
+curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key -o "$key"
+fprs=$(gpg --show-keys --with-colons "$key" | awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10;p=0}')
+[ "$fprs" = 65760C51EDEA2017CEA2CA15155B6D79CA56EA34 ] || { echo 'Caddy key differs: stop'; exit 1; }
+gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg < "$key" && rm "$key"
 curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
   > /etc/apt/sources.list.d/caddy-stable.list
 apt update && apt install -y caddy && caddy version
 ```
+
+The key signs every package from that repository, so the block (run as one script) stops unless
+the file holds only the primary key read on 2026-12-19; tell the person then.
 
 On Alma or Rocky: `dnf install -y 'dnf-command(copr)' && dnf copr enable -y @caddy/caddy &&
 dnf install -y caddy`. The package runs Caddy as the `caddy` user from `/etc/caddy/Caddyfile`
@@ -92,14 +98,10 @@ do not trust, which is exactly what you want while testing.
 4. Check from outside (below).
 
 In Compose ([templates/compose.yaml](../templates/compose.yaml)), Caddy publishes 80, 443 and
-443/udp and reaches the app by service name. Its Caddyfile sits in `caddy/` beside the Compose
-file, with the folder mounted on `/etc/caddy`, since `sed -i` or an editor replaces the file and a
-single-file mount keeps the old one (tested). Apply an edit as the folder's owner, from any folder
-([first-deploy.md](first-deploy.md)): `sudo -u deploy docker compose --project-directory /srv/shop
-exec caddy caddy validate --config /etc/caddy/Caddyfile`, then the same with `reload`. In the test
-no request failed during a reload, while `up -d --force-recreate caddy` failed 60 of 400, and an
-inline Caddyfile (`configs:` `content:`) was not reapplied by `up -d` at all. The `/data` volume
-holds certificates and the CA account; without it each new container asks again and hits the limit.
+443/udp, reaches the app by service name, and reads `caddy/` beside the Compose file through a
+folder mount. The template's header has the validate and reload commands; [docker.md](docker.md)
+says why a reload beats recreating Caddy. The `/data` volume holds certificates and the CA
+account; without it each new container asks again and hits the limit.
 
 ## Put nginx and certbot in front of the app
 
@@ -201,10 +203,10 @@ HTTPS does not have to wait for a domain, though people assume it does; say so i
 answer. A wildcard DNS service maps a name to the address written in it, for example
 `203-0-113-10.sslip.io` to `203.0.113.10` (nip.io works the same way), and that name gets an
 ordinary certificate from Caddy or certbot with nothing to set up at a registrar; a trial got a
-Let's Encrypt certificate this way through Caddy. Two catches: the service's whole domain counts as
-one for the CA's rate limits (neither is on the Public Suffix List), so issuance depends on
-everyone else's use; and the name resolves only while that service is up. Move to a real domain
-before launch.
+Let's Encrypt certificate this way through Caddy. The catches: the service's whole domain counts
+as one for the CA's rate limits (neither is on the Public Suffix List); the name resolves only
+while the service is up; and its operator decides where the name points, so it suits a trial,
+not logins or real data. Move to a real domain before launch.
 
 A certificate for the bare IP address comes only from a public CA. Let's Encrypt has issued
 them since January 2026, with conditions: they last about six days (the `shortlived` profile),
@@ -245,11 +247,10 @@ port 80, and `nginx -t` fails with `a duplicate default server`; remove that lin
 ## Test the config before every reload
 
 `nginx -t && systemctl reload nginx`, and `caddy validate ... && systemctl reload caddy`. A reload
-with a broken config leaves the old one serving in both (tried: nginx exits 1 and keeps its
-workers; Caddy logs the error and keeps the old config). The danger is the next restart or reboot,
-which stops the old process and cannot start a new one, so the site goes down at a time nobody is
-watching. A `systemctl restart` with a broken config takes it down at once. When the check or the
-reload fails, fix the file or put the old one back.
+with a broken config leaves the old one serving in both (tried), until the next restart or reboot
+stops the old process and cannot start a new one, at a time nobody is watching; a `systemctl
+restart` takes the site down at once. When the check or the reload fails, fix the file or put the
+old one back.
 
 ## Check from outside
 
@@ -295,8 +296,6 @@ shrink.
 - **Assuming `http2 on;` works.** It needs nginx 1.25.1; Debian 12 (1.22) and Ubuntu 24.04
   (1.24) reject it as an unknown directive. The template uses `listen 443 ssl http2`, which
   works everywhere and only warns on newer versions.
-- **Restarting to "pick up" a renewed certificate in Caddy.** Not needed, and a restart in a
-  container without the `/data` volume throws the certificate away.
 - **A redirect loop after adding the proxy.** The app is not trusting `X-Forwarded-Proto`.
 - **The certificate works on the name but not on `www`.** Each name needs its own DNS record
   and has to be on a certificate; add it and reissue.
@@ -317,4 +316,5 @@ Checked against: Caddy 2.11.9 (caddy:2 image; 2.11.7 from the COPR on almalinux:
 (certbot/certbot image), 4.0.0 (Debian 13), 2.9.0 (Ubuntu 24.04) and 2.1.0 (Debian 12),
 OpenSSL 3.5, with a local CA and an echo upstream only, 2026-11-11; the PHP snippet with nginx
 1.22.1 and PHP-FPM 8.2.35 on debian:12; the Compose reload as a non-root admin with Compose 5.7.0
-in docker:29-dind (29.9.3), 2026-11-12.
+in docker:29-dind (29.9.3), 2026-11-12; the key fingerprint on debian:13 and ubuntu:24.04,
+2026-12-19.

@@ -21,19 +21,41 @@
 #   <APP_IMAGE>     the app's image without its tag; the tag comes from APP_TAG in .env
 #                   [registry.example.com/shop/web]
 #   <APP_PORT>      port the app listens on inside its container [3000]
+#   <APP_UID>       the numeric user the app's image runs as (USER in its Dockerfile; node is
+#                   1000, distroless nonroot 65532) [10001]
 #
 # Values Compose reads from `.env` beside this file (owned by the deploy user, mode 0600, never
 # in git), with the sample values used when this file is checked:
 #   APP_TAG            the app's image tag, the commit it was built from; the deploy script
 #                      changes only this line [1.4.2]
 #   SITE_ADDRESS       the name Caddy serves and gets a certificate for [app.example.com]
-#   POSTGRES_PASSWORD  made on the server with `openssl rand -hex 32`; hex, so it is safe
-#                      inside DATABASE_URL [0123abcd]
+#   POSTGRES_PASSWORD  made on the server with `openssl rand -hex 32` [0123abcd]
+#   PGPASS             the line db:5432:app:app:${POSTGRES_PASSWORD}, written just like that;
+#                      Compose fills in the password [db:5432:app:app:0123abcd]
+#
+# The two secret values reach the containers as files under /run/secrets, never as environment
+# variables, so `docker inspect`, a crash report or a debug page that lists the environment does
+# not show them. Compose copies a secret it reads from the environment into the container with
+# the owner and mode the service names; it warns that uid and mode are ignored outside Swarm, yet
+# applies them to this kind of secret (checked with Compose 5.7). Check with
+#   sudo -u deploy docker compose --project-directory /srv/<PROJECT_NAME> exec app ls -ln /run/secrets
 #
 # The app's health check comes from its image (HEALTHCHECK in the Dockerfile). If the image
 # has none, add a `healthcheck:` to the app service, or Caddy's `service_healthy` wait fails.
 
 name: <PROJECT_NAME>
+
+x-required:
+  # Every Compose command, `config` included, stops here with the name of a line missing from
+  # .env; the secrets that use these two would only fail at `up`.
+  - ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  - ${PGPASS:?set PGPASS in .env}
+
+x-hardening: &hardening
+  # Nothing in the container gains privileges it did not start with (a setuid program, file
+  # capabilities), and it starts with no Linux capabilities; a service adds back what it needs.
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
 
 x-logging: &logging
   # The json-file driver keeps every line forever unless it is told otherwise.
@@ -44,11 +66,25 @@ x-logging: &logging
 
 services:
   app:
+    <<: *hardening
     image: <APP_IMAGE>:${APP_TAG:?set APP_TAG in .env}
     restart: unless-stopped
     init: true
+    # Not read_only: Compose copies the secret below into the container when it starts, which
+    # it cannot do for a read-only one ("`file` is the sole supported option").
     environment:
-      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/app
+      # No password in the URL. Drivers built on libpq (psycopg, the pg gem, PHP's pdo_pgsql)
+      # read it from the file PGPASSFILE names; node-postgres 8 does too, but warns that 9 drops
+      # it. For a driver that does not (node-postgres 9, Prisma), use the db-url-entrypoint
+      # wrapper in references/docker.md and add db_password to this service's secrets; never
+      # put the password in .env's DATABASE_URL.
+      DATABASE_URL: postgres://app@db:5432/app
+      PGPASSFILE: /run/secrets/pgpass
+    secrets:
+      # libpq ignores a password file that others can read, so it belongs to the app's user.
+      - source: pgpass
+        uid: "<APP_UID>"
+        mode: 0400
     depends_on:
       db:
         condition: service_healthy
@@ -66,11 +102,16 @@ services:
     # The major line, which the publisher rebuilds with fixes; a new major needs a migration,
     # not a new tag. The tag rule is in references/first-deploy.md.
     image: postgres:18-trixie
+    <<: *hardening
+    # The entrypoint starts as root, makes the data folder the postgres user's and switches to
+    # that user; these are the capabilities it needs for that.
+    cap_add: [CHOWN, DAC_READ_SEARCH, FOWNER, SETGID, SETUID]
     restart: unless-stopped
     environment:
       POSTGRES_USER: app
       POSTGRES_DB: app
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
     volumes:
       # From Postgres 18 the image keeps its data under /var/lib/postgresql/<major>/docker,
       # so the volume goes on /var/lib/postgresql (17 and older: /var/lib/postgresql/data).
@@ -89,7 +130,11 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    <<: *hardening
+    cap_add: [NET_BIND_SERVICE]
     restart: unless-stopped
+    # It holds no secret, so its image can be read-only; it writes only to its two volumes.
+    read_only: true
     ports:
       - "80:80"
       - "443:443"
@@ -113,3 +158,9 @@ volumes:
   db-data:
   caddy-data:
   caddy-config:
+
+secrets:
+  db_password:
+    environment: POSTGRES_PASSWORD
+  pgpass:
+    environment: PGPASS

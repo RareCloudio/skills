@@ -2,7 +2,7 @@
 
 # RareCloud MCP tools
 
-All 229 tools of the RareCloud MCP server, by product area.
+All 231 tools of the RareCloud MCP server, by product area.
 A tool marked "needs `confirm: true`" refuses and makes no API call until the call carries `confirm: true`; pass it only after the user has approved the action.
 A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key when you retry the same request.
 
@@ -21,15 +21,15 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 - `rarecloud:list_services`: List all services in the authenticated account: VPS servers, cloud VMs, proxies, hosting, domains.
 - `rarecloud:get_service`: Get full details for a single service by ID: status, network config, billing state, current-month usage.
 - `rarecloud:check_order`: Check whether deploy_service would be accepted for this account right now, without creating or reserving anything.
-- `rarecloud:deploy_service`: Deploy (order + provision) a new service. (needs `confirm: true`; takes `idempotency_key`)
-- `rarecloud:get_provisioning_state`: Setup state of a pending service: whether its order is paid, whether the VM exists yet, and whether provisioning looks stuck (paid but unprovisioned past the grace period).
+- `rarecloud:deploy_service`: Deploy (order + provision) a new service. (needs `confirm: true`; takes `idempotency_key`; returns a secret: ask first, see [safety.md](safety.md))
+- `rarecloud:get_provisioning_state`: Setup state of a new or rebuilding service: whether its order is paid, whether it is provisioned/built, and whether provisioning looks stuck.
 - `rarecloud:start_service`: Power on a service (cloud VM or legacy VPS). (takes `idempotency_key`)
 - `rarecloud:stop_service`: Power off a service (cloud VM or legacy VPS). (needs `confirm: true`; takes `idempotency_key`)
 - `rarecloud:reboot_service`: Reboot a service (cloud VM or legacy VPS). (needs `confirm: true`; takes `idempotency_key`)
-- `rarecloud:reinstall_service`: Reinstall (rebuild from scratch) a service; works on BOTH a cloud VM (UUID service_id) and a legacy VPS (numeric service_id). (needs `confirm: true`; takes `idempotency_key`)
+- `rarecloud:reinstall_service`: Reinstall (rebuild from scratch) a service; works on BOTH a cloud VM (UUID service_id) and a legacy VPS (numeric service_id). (needs `confirm: true`; takes `idempotency_key`; returns a secret: ask first, see [safety.md](safety.md))
 - `rarecloud:list_os_templates`: Operating systems a service can be reinstalled with: templates for a classic VPS, or the curated reinstall images for a cloud VM.
 - `rarecloud:resize_service`: Resize a cloud VM service to a new flavor (target plan PUBLIC SKU, e.g. c-4vcpu-8gb, from list_catalog_products). (needs `confirm: true`; takes `idempotency_key`)
-- `rarecloud:reset_service_password`: Reset the root password on a RUNNING cloud VM (UUID service_id) live; the VM keeps running and keeps its data (this is NOT a reboot or rebuild). (needs `confirm: true`; takes `idempotency_key`)
+- `rarecloud:reset_service_password`: Reset the root password on a RUNNING cloud VM (UUID service_id) live; the VM keeps running and keeps its data (this is NOT a reboot or rebuild). (needs `confirm: true`; takes `idempotency_key`; takes a secret: see [safety.md](safety.md))
 - `rarecloud:set_service_hostname`: Rename a service.
 - `rarecloud:set_service_tags`: Replace the tags of a cloud VM with the given list: the whole set is replaced, so pass every tag the VM should keep, and [] removes them all.
 - `rarecloud:get_service_metrics`: Get resource metrics (CPU / RAM / disk / bandwidth time series) for a single service.
@@ -92,9 +92,9 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 
 ## Reverse DNS and email
 
-- `rarecloud:get_service_rdns`: Get the reverse DNS (PTR) record of a cloud VM's primary public IPv4 address: the IP and the hostname it resolves back to.
-- `rarecloud:set_service_rdns`: Set the reverse DNS (PTR) record of a cloud VM's primary public IPv4 address, e.g. mail.example.com for a mail server. (needs `confirm: true`)
-- `rarecloud:delete_service_rdns`: Remove the reverse DNS (PTR) record of a cloud VM's primary public IPv4 address. (needs `confirm: true`)
+- `rarecloud:get_service_rdns`: Get the reverse DNS (PTR) record of a cloud VM or legacy VPS's primary public IPv4 address: the IP and the hostname it resolves back to.
+- `rarecloud:set_service_rdns`: Set the reverse DNS (PTR) record of a cloud VM or legacy VPS's primary public IPv4 address, e.g. mail.example.com for a mail server. (needs `confirm: true`)
+- `rarecloud:delete_service_rdns`: Remove the reverse DNS (PTR) record of a cloud VM or legacy VPS's primary public IPv4 address. (needs `confirm: true`)
 - `rarecloud:get_service_smtp`: Get the outbound email state of a cloud VM.
 - `rarecloud:request_smtp_unblock`: Ask RareCloud to open outbound email on TCP port 25 for a cloud VM. (needs `confirm: true`)
 
@@ -109,10 +109,10 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 - `rarecloud:rename_cluster_pool`: Rename a worker node pool of a managed Kubernetes cluster. (needs `confirm: true`)
 - `rarecloud:delete_cluster_pool`: Remove a worker node pool from a managed Kubernetes cluster. (needs `confirm: true`)
 - `rarecloud:enable_cluster_ha`: Enable the HIGH-AVAILABILITY control plane on a managed Kubernetes cluster (multi-zone API server / etcd). (needs `confirm: true`; takes `idempotency_key`)
-- `rarecloud:get_cluster_kubeconfig`: Fetch a SHORT-LIVED admin kubeconfig for a managed Kubernetes cluster: a freshly-minted cluster-admin credential that expires within hours and leaves NO standing credential behind.
+- `rarecloud:get_cluster_kubeconfig`: Fetch a SHORT-LIVED admin kubeconfig for a managed Kubernetes cluster: a freshly-minted cluster-admin credential that expires within hours and leaves NO standing credential behind. (returns a secret: ask first, see [safety.md](safety.md))
 - `rarecloud:list_cluster_kubeconfigs`: List the LONG-LIVED kubeconfig credentials issued for a managed Kubernetes cluster: metadata only (id, name, role admin|view, createdAt, expiresAt, revokedAt, lastDownloadedAt, status active|expired|revoking|revoked).
-- `rarecloud:create_cluster_kubeconfig`: Create a LONG-LIVED, revocable kubeconfig credential (a per-credential ServiceAccount) for a managed Kubernetes cluster, for standing automation (CI, GitOps). (needs `confirm: true`; takes `idempotency_key`)
-- `rarecloud:download_cluster_kubeconfig`: Re-download a LONG-LIVED kubeconfig credential for a managed Kubernetes cluster by its credential id: a revocable, per-credential ServiceAccount kubeconfig for standing automation that must keep working (unlike the short-lived admin config from get_cluster_kubeconfig).
+- `rarecloud:create_cluster_kubeconfig`: Create a LONG-LIVED, revocable kubeconfig credential (a per-credential ServiceAccount) for a managed Kubernetes cluster, for standing automation (CI, GitOps). (needs `confirm: true`; takes `idempotency_key`; returns a secret: ask first, see [safety.md](safety.md))
+- `rarecloud:download_cluster_kubeconfig`: Re-download a LONG-LIVED kubeconfig credential for a managed Kubernetes cluster by its credential id: a revocable, per-credential ServiceAccount kubeconfig for standing automation that must keep working (unlike the short-lived admin config from get_cluster_kubeconfig). (returns a secret: ask first, see [safety.md](safety.md))
 - `rarecloud:revoke_cluster_kubeconfig`: Revoke a LONG-LIVED kubeconfig credential of a managed Kubernetes cluster by its credential id; deletes the underlying ServiceAccount so the token stops working immediately. (needs `confirm: true`)
 
 ## Object storage
@@ -129,7 +129,7 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 - `rarecloud:get_bucket_usage`: Get one bucket's daily usage series (active and deleted stored bytes, egress bytes, and CDN bytes and requests if it has ever been public) for the last N days.
 - `rarecloud:delete_bucket`: Delete an Object Storage bucket. (needs `confirm: true`)
 - `rarecloud:list_object_storage_keys`: List Object Storage S3 access keys: id, name, access key id, a four-character secret preview, scope (buckets + read or readwrite), status and revocation time.
-- `rarecloud:create_object_storage_key`: Create an S3 access key for Object Storage. (needs `confirm: true`; takes `idempotency_key`)
+- `rarecloud:create_object_storage_key`: Create an S3 access key for Object Storage. (needs `confirm: true`; takes `idempotency_key`; returns a secret: ask first, see [safety.md](safety.md))
 - `rarecloud:delete_object_storage_key`: Revoke an Object Storage S3 access key. (needs `confirm: true`)
 
 ## Container registry
@@ -147,13 +147,13 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 - `rarecloud:delete_registry_manifest`: Delete one image by its manifest digest from a repository in the account's container registry, removing the manifest and EVERY tag pointing at it, at once and for good. (needs `confirm: true`)
 - `rarecloud:delete_registry_repository`: Delete an entire repository from the account's container registry. (needs `confirm: true`)
 - `rarecloud:list_registry_credentials`: List the account's container registry robot credentials (for `docker login` / pull / push), oldest first: id, name, scope, username (`<handle>+<name>`), expiresAt, createdAt, lastUsedAt, revokedAt.
-- `rarecloud:create_registry_credential`: Create a robot credential for `docker login` / pull / push against the account's container registry. (needs `confirm: true`; takes `idempotency_key`)
+- `rarecloud:create_registry_credential`: Create a robot credential for `docker login` / pull / push against the account's container registry. (needs `confirm: true`; takes `idempotency_key`; returns a secret: ask first, see [safety.md](safety.md))
 - `rarecloud:revoke_registry_credential`: Revoke a container registry robot credential immediately. (needs `confirm: true`)
 - `rarecloud:list_registry_clusters`: List the Kubernetes clusters linked to the account's container registry: serviceId, clusterName, status (linking/active/rotating/unlinking/error), installedAt, syncerImage, syncerReady (probed about hourly; an "active" link can still report false), syncerCheckedAt, lastError, credentialName (the pull credential's name, e.g. k8s-<serviceId>, never the secret).
 - `rarecloud:link_registry_cluster`: Link one of the account's OWN Kubernetes clusters to its container registry. (needs `confirm: true`; takes `idempotency_key`)
 - `rarecloud:rotate_registry_cluster_link`: Rotate a linked cluster's registry pull credential. (needs `confirm: true`)
 - `rarecloud:unlink_registry_cluster`: Unlink a Kubernetes cluster from the account's container registry. (needs `confirm: true`)
-- `rarecloud:create_registry_kubernetes_manifest`: Get a ready-to-apply pull-secret manifest for a Kubernetes cluster the account manages ITSELF (BYO: a kind/EKS/GKE/bare-metal cluster RareCloud does not run). (needs `confirm: true`)
+- `rarecloud:create_registry_kubernetes_manifest`: Get a ready-to-apply pull-secret manifest for a Kubernetes cluster the account manages ITSELF (BYO: a kind/EKS/GKE/bare-metal cluster RareCloud does not run). (needs `confirm: true`; returns a secret: ask first, see [safety.md](safety.md))
 
 ## AI sandboxes
 
@@ -161,7 +161,7 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 - `rarecloud:list_sandbox_sizes`: List the sizes a sandbox can be created at (xs, s, m, l, xl, 2xl), independent of the template: for each its slug, label, vcpu, ramGb, diskGb, the price per hour (hourlyCents in EUR, plus accountCurrency and accountHourlyCents in the account's own currency; billed per second), default (the size a create with neither template nor size gets) and available (false while the cluster cannot run that size yet).
 - `rarecloud:list_sandboxes`: List the AI Sandboxes this account owns: id, name, status, template, image, labels, envKeys (the NAMES of its environment variables; values are never returned), networkBlocked, run (null = interactive), createdAt, timeoutMs and expiresAt (when it stops and is deleted automatically).
 - `rarecloud:get_sandbox`: Get one AI Sandbox: status (and statusReason while an image is pulling or failed to pull), template, image, name, labels, envKeys (names only, never values), networkBlocked, run, createdAt, timeoutMs and expiresAt.
-- `rarecloud:create_sandbox`: Create an isolated AI Sandbox (a short-lived container for running code). (needs `confirm: true`; takes `idempotency_key`)
+- `rarecloud:create_sandbox`: Create an isolated AI Sandbox (a short-lived container for running code). (needs `confirm: true`; takes `idempotency_key`; takes a secret: see [safety.md](safety.md))
 - `rarecloud:run_sandbox_command`: Run a shell command inside an AI Sandbox (sh -c) and return { stdout, stderr, exitCode }.
 - `rarecloud:run_sandbox_code`: Run a code snippet inside an AI Sandbox (python3 -c or node -e) and return { stdout, stderr, exitCode, results? }.
 - `rarecloud:read_sandbox_file`: Read one file from a sandbox by absolute path, up to 25 MiB.
@@ -187,7 +187,7 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 - `rarecloud:get_service_autorenew`: Get whether a service auto-renews from account balance ({enabled}).
 - `rarecloud:set_service_autorenew`: Toggle auto-renew (renew automatically from account balance) for a service.
 - `rarecloud:cancel_service`: File a cancellation request for a service. (needs `confirm: true`; takes `idempotency_key`)
-- `rarecloud:set_service_password`: Set the root/administrator password of a legacy VPS service. (needs `confirm: true`)
+- `rarecloud:set_service_password`: Set the root/administrator password of a legacy VPS service. (needs `confirm: true`; takes a secret: see [safety.md](safety.md))
 - `rarecloud:list_ssh_keys`: List the SSH keys on a specific server (legacy VPS).
 - `rarecloud:add_service_ssh_key`: Install an SSH public key on a service (per-server), distinct from add_service_ssh_key_to_library, which registers a key in the server's reinstall-time key library. (needs `confirm: true`; takes `idempotency_key`)
 - `rarecloud:list_service_ssh_key_library`: List the SSH keys registered in a legacy VPS's key library: each with id, name, publicKey, and a server-computed fingerprint.
@@ -222,19 +222,21 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 ## Proxies
 
 - `rarecloud:get_proxy_catalog`: Get the residential proxy catalog for the order wizard: ISP IP-count tiers with EUR + USD pricing per Day/Week/Month, orderable locations, protocol + authentication options, plus a `gb` section of monthly GB Residential bandwidth-bucket tiers (EUR + USD).
-- `rarecloud:order_proxy`: Order a new residential proxy plan. (needs `confirm: true`; takes `idempotency_key`)
+- `rarecloud:order_proxy`: Order a new residential proxy plan. (needs `confirm: true`; takes `idempotency_key`; returns a secret: ask first, see [safety.md](safety.md))
 - `rarecloud:list_proxies`: List your proxy services: id, kind (residential-isp, residential-gb, mobile-4g, mobile-vpn or mobile-multisim), status, quantity, location, expiry, auto-renew and tags.
 - `rarecloud:get_proxy`: Get one proxy service: kind (residential-isp, residential-gb, mobile-4g, mobile-vpn or mobile-multisim), status, quantity, location, and expiry/renewal.
-- `rarecloud:get_proxy_list`: List the live proxy endpoints and credentials (ip, port, username, password) for an active proxy service: this is the direct endpoint list for ISP fixed-IP plans.
+- `rarecloud:get_proxy_list`: List the live proxy endpoints and credentials (ip, port, username, password) for an active proxy service: direct endpoints for ISP fixed-IP plans, and live mobile endpoints plus optional branded statusUrl (current IP check link) on 4G and Multi-SIM mobile lines (legacy rotationUrl retires on 2026-12-10 10:00 UTC; use get_proxy_ip_schedule and set_proxy_ip_schedule instead). (returns a secret: ask first, see [safety.md](safety.md))
 - `rarecloud:check_proxy`: Run a live check on every proxy of a service: the API routes a small request through each one and reports ip, port, up (true/false), the real exit IP, ISP, city, country, countryCode, latencyMs and routed.
-- `rarecloud:get_proxy_auth`: Get the authentication settings for a proxy service: the auth method, the proxy credentials (null when the service is IP-authenticated only), the IP whitelist, and the caller's detected IP.
+- `rarecloud:get_proxy_auth`: Get the authentication settings for a proxy service: the auth method, the proxy credentials (null when the service is IP-authenticated only), the IP whitelist, and the caller's detected IP. (returns a secret: ask first, see [safety.md](safety.md))
 - `rarecloud:set_proxy_auth_method`: Switch a proxy service's authentication method (ip / password / combined). (needs `confirm: true`)
-- `rarecloud:set_proxy_credentials`: Set a proxy service's username/password credentials. (needs `confirm: true`)
+- `rarecloud:set_proxy_credentials`: Set a proxy service's username/password credentials. (needs `confirm: true`; takes a secret: see [safety.md](safety.md))
 - `rarecloud:add_proxy_whitelisted_ip`: Add an IP address to a proxy service's whitelist (used by the 'ip' auth method). (takes `idempotency_key`)
 - `rarecloud:remove_proxy_whitelisted_ip`: Remove an IP address from a proxy service's whitelist. (needs `confirm: true`)
-- `rarecloud:get_proxy_auto_rotation`: Get the auto-rotation settings of a mobile proxy line: enabled and intervalMinutes (how often the exit IP changes on its own).
-- `rarecloud:set_proxy_auto_rotation`: Turn a mobile proxy line's automatic IP rotation on or off and set how often it rotates. (needs `confirm: true`)
-- `rarecloud:rotate_proxy`: Rotate the exit IP of a mobile proxy line now. (needs `confirm: true`)
+- `rarecloud:get_proxy_auto_rotation`: Deprecated (retires on 2026-12-10 10:00 UTC and returns 409 ROTATION_MANAGED after cutover): use get_proxy_ip_schedule instead.
+- `rarecloud:set_proxy_auto_rotation`: Deprecated (retires on 2026-12-10 10:00 UTC and returns 409 ROTATION_MANAGED after cutover): use set_proxy_ip_schedule instead. (needs `confirm: true`)
+- `rarecloud:get_proxy_ip_schedule`: Get a mobile proxy line's IP change schedule: mode ("managed" default/recommended, or "times" for exact daily change times), enabled (whether a custom daily schedule is active or paused), timeZone (IANA name, or null when no schedule is saved), batches ([{id, name}]), times ([{time, batch}]), lastChange / lastChangeBatch, and nextChange / nextChangeBatch. 4G mobile (mobile-4g) and legacy mobile VPN (mobile-vpn) lines only; Multi-SIM (mobile-multisim) rotates automatically from a pool and answers 409 CONFLICT, an unprovisioned mobile line also answers 409 CONFLICT, and non-mobile proxies answer 400 INVALID_PARAM.
+- `rarecloud:set_proxy_ip_schedule`: Set how a mobile proxy line changes its IP: either mode "managed" (default and recommended: send only id and mode; the network handles IP changes and switching back preserves saved batch times) or mode "times" (pick 1 to 24 exact daily 24-hour HH:MM change times at least 30 minutes apart including across midnight, grouped into named account batches in an IANA timeZone). (needs `confirm: true`)
+- `rarecloud:rotate_proxy`: Deprecated (retires on 2026-12-10 10:00 UTC and returns 409 ROTATION_MANAGED after cutover): use set_proxy_ip_schedule instead (or Multi-SIM for constant IP changes). (needs `confirm: true`)
 - `rarecloud:get_proxy_replacements`: Get the IP-replacement allowance and history for a proxy service: the included monthly allowance (1/month), how much is used, and past replacement requests.
 - `rarecloud:list_proxy_replacement_locations`: List the locations (id + label) a new IP can be placed in when replacing an IP of an ISP proxy service.
 - `rarecloud:request_proxy_replacement`: Request an IP replacement for a proxy service, consuming the included monthly allowance (1/month). (needs `confirm: true`; takes `idempotency_key`)
@@ -243,7 +245,7 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 - `rarecloud:list_gb_rotation_intervals`: List the rotation intervals (id + label: all, high, 1min, 10min, 30min) selectable when creating a GB Residential proxy-request.
 - `rarecloud:list_proxy_requests`: List the proxy-requests on a GB Residential bandwidth bucket: the country + rotation-interval + count groups that allocate endpoints from the bucket.
 - `rarecloud:create_proxy_request`: Create a proxy-request (country + rotation-interval + count group) on a GB Residential bucket, allocating endpoints from it. (takes `idempotency_key`)
-- `rarecloud:get_proxy_request_list`: List the live proxy endpoints and credentials (ip, port, username, password) for one proxy-request on a GB Residential bucket.
+- `rarecloud:get_proxy_request_list`: List the live proxy endpoints and credentials (ip, port, username, password) for one proxy-request on a GB Residential bucket. (returns a secret: ask first, see [safety.md](safety.md))
 - `rarecloud:delete_proxy_request`: Delete a proxy-request from a GB Residential bucket. (needs `confirm: true`)
 - `rarecloud:set_proxy_auto_renew`: Turn a proxy service's auto-renew on or off.
 - `rarecloud:renew_proxy`: Renew a proxy service for another billing term. (needs `confirm: true`; takes `idempotency_key`)
@@ -284,7 +286,7 @@ A tool marked "takes `idempotency_key`" runs at most once per key: reuse the key
 - `rarecloud:get_account_activity`: Get the account audit trail (newest first): sign-ins, 2FA changes, service actions, and billing operations.
 - `rarecloud:get_two_factor_status`: Get the authenticated user's two-factor (TOTP) status: whether 2FA is enabled on the account.
 - `rarecloud:resend_email_verification`: Resend the account's email-address verification email.
-- `rarecloud:list_account_emails`: List the emails RareCloud sent to this account (invoices, notices, password resets), newest first.
+- `rarecloud:list_account_emails`: List the emails RareCloud sent to this account (invoices, notices, password resets), newest first. (returns a secret: ask first, see [safety.md](safety.md))
 - `rarecloud:list_account_contacts`: List the account's billing / technical contacts: additional email-copy recipients with no login of their own.
 - `rarecloud:manage_account_contact`: Add, update, or delete a billing/technical contact on the account. (needs `confirm: true`; takes `idempotency_key`)
 - `rarecloud:list_account_clients`: List the users linked to this client account: accepted members AND pending invitations.

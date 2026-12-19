@@ -18,10 +18,10 @@ and the backup job.
 | App folder | `/srv/shop` | `deploy:deploy`, 0750 |
 | Compose file | `/srv/shop/compose.yaml`, from [templates/compose.yaml](../templates/compose.yaml), with `name: shop` | `deploy`, 0640 |
 | Caddy's config | `/srv/shop/caddy/Caddyfile`, from [templates/Caddyfile](../templates/Caddyfile); an edit is applied with a reload, not a restart ([web-and-https.md](web-and-https.md)) | `deploy`, folder 0750, file 0640 |
-| Values for the Compose file | `/srv/shop/.env`: `APP_TAG`, `SITE_ADDRESS`, `POSTGRES_PASSWORD`, and any other value the Compose file names | `deploy`, 0600, never in git |
+| Values for the Compose file | `/srv/shop/.env`: `APP_TAG`, `SITE_ADDRESS`, `POSTGRES_PASSWORD`, `PGPASS`, and any other value the Compose file names | `deploy`, 0600, never in git |
 | The running image tag | the `APP_TAG=` line of `.env`; the one before it in `/srv/shop/.previous-tag` | written by the deploy script |
 | Services and containers | `app`, `db`, `caddy`; containers `shop-app-1`, `shop-db-1`, `shop-caddy-1` | |
-| Database inside Compose | Postgres user and database `app`, password `POSTGRES_PASSWORD` | |
+| Database inside Compose | Postgres user and database `app`, password `POSTGRES_PASSWORD`; the containers get it as a file under `/run/secrets`, never in their environment | |
 | Deploy user | `deploy`, in the `docker` group, its CI key limited to `/usr/local/bin/deploy-shop` | script `root`, 0755 |
 | People | a personal admin account with sudo ([server-hardening.md](server-hardening.md)); nobody logs in as root or as `deploy` | |
 | Compose by hand | as the folder's owner, with the folder named: `sudo -u deploy docker compose --project-directory /srv/shop <command>` | |
@@ -72,7 +72,8 @@ Do the steps in this order; each relies on what the one before proved.
 1. **Choose the setup and the server** with the person ([choosing.md](choosing.md)).
 2. **Look, then harden:** what is on the machine and whether it serves people
    ([preflight-and-safety.md](preflight-and-safety.md)), then the admin user, SSH keys only and
-   automatic updates ([server-hardening.md](server-hardening.md)).
+   automatic updates ([server-hardening.md](server-hardening.md)). On a server you create, the
+   same baseline can go in at create time (below); the checks from outside are the same.
 3. **Firewall:** SSH, 80 and 443 only, with the SSH rule first; and know that ports Docker
    publishes go around ufw and firewalld ([firewall.md](firewall.md)). The template publishes
    only Caddy, so nothing else answers.
@@ -91,13 +92,15 @@ Do the steps in this order; each relies on what the one before proved.
    APP_TAG=<the commit SHA of the build to run>
    SITE_ADDRESS=app.example.com
    POSTGRES_PASSWORD=$(openssl rand -hex 32)
+   PGPASS=db:5432:app:app:\${POSTGRES_PASSWORD}
    EOF
    sudo stat -c '%a %U %n' /srv/shop /srv/shop/compose.yaml /srv/shop/caddy/Caddyfile /srv/shop/.env
    sudo -u deploy docker compose --project-directory /srv/shop config --quiet && echo config ok
    ```
 
    The password is made on the server and goes straight into the file, so it never appears in
-   a command line, the chat or the shell history. Hex keeps it safe inside `DATABASE_URL`.
+   a command line, the chat or the shell history. The backslash leaves `${POSTGRES_PASSWORD}`
+   in the `PGPASS` line for Compose to fill in, so the two never differ.
    `config --quiet` fails with "required variable ... is missing a value" when a line is
    missing. If the image is private, log `deploy` in to the registry with a read-only token
    (`docker login --password-stdin`, as in [ci-cd.md](ci-cd.md)).
@@ -139,6 +142,58 @@ Do the steps in this order; each relies on what the one before proved.
     live tag (`sudo -u deploy deploy-shop status`), how to ship, how to roll back, where the
     secrets live, how to restore.
 
+## Hardening at create time, with cloud-init
+
+A new server can come up hardened, from user data the provider passes to cloud-init on first
+boot. The baseline is the one [server-hardening.md](server-hardening.md) reaches step by step,
+whichever path you take: an admin user with the person's key and sudo, root login off
+(`PermitRootLogin no`, not `without-password`, which still lets a root key in), passwords off.
+
+```
+#cloud-config
+# No "default" entry, so the image's own user (ubuntu, debian) is not created.
+users:
+  - name: sysadmin
+    groups: [sudo]               # RHEL family: wheel
+    shell: /bin/bash
+    lock_passwd: true            # no password yet, so sudo cannot ask for one
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - <the person's public key line>
+disable_root: true
+ssh_pwauth: false
+write_files:
+  - path: /etc/ssh/sshd_config.d/00-hardening.conf
+    permissions: "0644"
+    content: |
+      <the setting lines of templates/sshd-hardening.conf, PermitRootLogin no first>
+package_update: true
+package_upgrade: true
+runcmd:
+  # No user, no lockout: take the SSH drop-in back out.
+  - 'id sysadmin >/dev/null 2>&1 || { rm -f /etc/ssh/sshd_config.d/00-hardening.conf; systemctl reload ssh || systemctl reload sshd; }'
+```
+
+The user is not called `admin`: Ubuntu images already have an `admin` group, so cloud-init fails
+to create that user, carries on with the rest of the file, and the server boots with root closed
+and nobody able to log in over SSH. The `runcmd` line catches any name that fails that way and
+takes the drop-in back out, but it does not reopen SSH: `disable_root` has already put a
+"Please login as" command in front of any key root has, so the way back is the provider's
+browser console. Pick a name the image does not use, and check from outside after the boot.
+
+Passwordless sudo is the price of a user with no password: say so in the plan, before the
+create, that cloud-init writes it to `/etc/sudoers.d/90-cloud-init-users`. If the person wants a
+sudo password, they keep a root shell (`sudo -s`) open in a second session, set the password
+there (`passwd sysadmin`), move the rule out with
+`mv /etc/sudoers.d/90-cloud-init-users /root/`, and check in a new session that
+`sudo -k; sudo true` asks for the password and takes it; only then they close the root shell. User
+data is readable from inside the server and kept by the provider, so a public key belongs in it
+and a secret does not. The firewall, automatic updates and fail2ban can go in too. Then check
+from outside after the first boot, as for the step-by-step path, because the file is a plan and
+not proof: root is refused (`ssh root@<IP> true` answers `Permission denied (publickey)`), the
+`sysadmin` key logs in and `sudo -n true` works, and `sudo sshd -T` shows `permitrootlogin no` and
+`passwordauthentication no`.
+
 ## A cluster, in order
 
 1. **Say which cluster, context and namespace** to the person before anything, by the context's
@@ -169,8 +224,8 @@ Do the steps in this order; each relies on what the one before proved.
   `.env` with a single `APP_TAG` line: the first deploy worked (the stack was already up), then
   every `docker compose` command in the folder failed with "required variable
   POSTGRES_PASSWORD is missing a value", the automatic rollback included, and the only copy of
-  the password was in `docker inspect` of the running container. Any tool that writes into the
-  app folder changes its own line and keeps the rest.
+  the password left was inside the running containers. Any tool that writes into the app folder
+  changes its own line and keeps the rest.
 - **Two names for one thing.** A Compose project called `shop` has containers called
   `shop-db-1`, not `db` or `app-db-1`; a backup that names the wrong container dumps nothing and
   a check that names the wrong one passes on nothing. Take names from the table above or from
@@ -196,4 +251,10 @@ Checked against: Docker Engine 29.8.2 with Compose 5.7.0 (docker:29-cli), the fi
 templates/compose.yaml with postgres:18-trixie (18.6) and caddy:2-alpine (2.11.9),
 templates/ci/deploy.sh under bash 5.3 with util-linux flock 2.42, registry:3: a hand deploy, a
 forced-command deploy, a broken tag rolled back, a manual rollback and a plain `up -d`; Caddy's
-config in `caddy/` with a reload under load (Compose 5.7.0, docker:29-dind), 2026-11-12.
+config in `caddy/` with a reload under load (Compose 5.7.0, docker:29-dind), 2026-11-12; the
+cloud-config with `cloud-init schema` (cloud-init 26.2), and booted on fresh RareCloud Cloud
+VMs: Ubuntu 24.04 (cloud-init 26.2 after the upgrade, OpenSSH 9.6p1) and Debian 12 (cloud-init
+22.4.2, OpenSSH 9.2p1), where the `sysadmin` key logged in, root and password logins were
+refused, `sudo -n true` worked and `sshd -T` showed the four settings; the same file with a user
+named `admin` left Ubuntu 24.04 with no SSH login; the `runcmd` guard, added after those boots,
+with `cloud-init schema` (26.2) and run on ubuntu:24.04 with and without the user, 2026-12-19.

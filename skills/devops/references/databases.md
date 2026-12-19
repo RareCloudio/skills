@@ -43,9 +43,12 @@ managed database is the better answer. Dumps, off-server copies and restore test
       volumes: [db-data:/var/lib/postgresql]
       # No ports: the app reaches it as db:5432 on the Compose network.
   volumes: {db-data: {}}
-  secrets: {db_password: {file: ./db_password.txt}}
+  secrets: {db_password: {environment: POSTGRES_PASSWORD}}
   ```
-  Check it with `config -q`, then `up -d`, run as [first-deploy.md](first-deploy.md) runs Compose:
+  The password lives in the `.env` beside it (mode 0600, listed in `.gitignore`), and Compose
+  copies it into the container as a file, so `docker inspect` does not show it; the full
+  version, with the app's side, is [templates/compose.yaml](../templates/compose.yaml). Check it
+  with `config -q`, then `up -d`, run as [first-deploy.md](first-deploy.md) runs Compose:
   `sudo -u deploy docker compose --project-directory /srv/shop <command>`.
 
 ## Keep the port off the internet
@@ -109,11 +112,23 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app IN SCHEMA public GRANT USAGE, SELECT ON SE
 The default privileges cover tables the owner creates later. Check it: as `app_rw`, an
 `INSERT` works and `CREATE TABLE` fails with "permission denied for schema public".
 
-MySQL and MariaDB:
+MySQL and MariaDB have no password prompt like `\password`, so make the password on the server
+and feed the statement from a file only root can read, keeping it off command lines and out of
+the chat (as root; the client is `mariadb` on MariaDB 11, which dropped the `mysql` name):
+
+```
+umask 077
+openssl rand -hex 24 > /root/app-db-password
+printf "CREATE USER 'app'@'localhost' IDENTIFIED BY '%s';\n" "$(cat /root/app-db-password)" \
+  > /root/create-app.sql
+mysql < /root/create-app.sql && rm /root/create-app.sql
+```
+
+`printf` is built into the shell, so the password never shows in the process list. Move it from
+`/root/app-db-password` into the app's secret file, then delete it. The rest, in `mysql`:
 
 ```
 CREATE DATABASE app CHARACTER SET utf8mb4;
-CREATE USER 'app'@'localhost' IDENTIFIED BY '<DB_PASSWORD>';
 GRANT ALL PRIVILEGES ON app.* TO 'app'@'localhost';
 SHOW GRANTS FOR 'app'@'localhost';
 ```
@@ -298,4 +313,6 @@ Redis is a cache that can be lost, or a queue or session store that cannot. Deci
 
 Checked against: Postgres 18.6 and 16 (official images), Postgres 15.19, MariaDB 10.11 and Redis
 7.0.15 (Debian 12 packages), MariaDB 10.5 (AlmaLinux 9 package), MariaDB 11.8.9,
-MySQL 8.4.13 and Redis 7.4 (official images), Docker Compose 5.6.0, 2026-11-12.
+MySQL 8.4.13 and Redis 7.4 (official images), Docker Compose 5.6.0, 2026-11-12; the user made
+from a 0600 file on mariadb:11.8 and the password as a Compose secret with Compose 5.7.0,
+2026-12-19.

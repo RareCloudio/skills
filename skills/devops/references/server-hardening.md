@@ -19,7 +19,9 @@ revert) is explained in [preflight-and-safety.md](preflight-and-safety.md); the 
 6. Automatic updates, fail2ban, time sync, swap.
 
 Each step relies on access that the step before proved. Root login goes off after its
-replacement has worked from a new connection, not before.
+replacement has worked from a new connection, not before. On a server you create, the same
+baseline can come from cloud-init at first boot ([first-deploy.md](first-deploy.md)); the checks
+from outside in "Done means" apply to both.
 
 ## Bring the system up to date
 
@@ -40,24 +42,26 @@ Many cloud images create a sudo user already. Check before adding another:
 `getent group sudo wheel`. If one exists and the person uses it, keep it.
 
 ```
-sudo useradd -m -s /bin/bash -G sudo admin       # RHEL family: -G wheel
-sudo passwd admin                                # for sudo, and for the provider's console
-sudo install -d -m 700 -o admin -g admin ~admin/.ssh
-echo '<the person's public key line>' | sudo tee ~admin/.ssh/authorized_keys >/dev/null
-sudo chown admin:admin ~admin/.ssh/authorized_keys
-sudo chmod 600 ~admin/.ssh/authorized_keys
+getent passwd sysadmin; getent group sysadmin   # both print nothing, or pick another name
+sudo useradd -m -s /bin/bash -G sudo sysadmin    # RHEL family: -G wheel
+sudo passwd sysadmin    # the person types it, in their own session: for sudo and the console
+sudo install -d -m 700 -o sysadmin -g sysadmin ~sysadmin/.ssh
+echo '<the person's public key line>' | sudo tee ~sysadmin/.ssh/authorized_keys >/dev/null
+sudo chown sysadmin:sysadmin ~sysadmin/.ssh/authorized_keys
+sudo chmod 600 ~sysadmin/.ssh/authorized_keys
 ```
 
-The name is the person's choice. If you copy root's `authorized_keys` instead, read it first:
-on some cloud images root's lines start with options such as `command="echo 'Please login
-as...'"` (cloud-init does this when it disables root; not reproduced here), and those
-options would follow the key into the new account.
+The name is the person's choice, except `admin`: Ubuntu images already have an `admin` group,
+so `useradd admin` stops with `group admin exists`. If you copy root's `authorized_keys`
+instead, read it first: on some cloud images root's lines start with options such as
+`command="echo 'Please login as...'"` (cloud-init adds them when it disables root; not
+reproduced here), and those options would follow the key into the new account.
 
 Verify from a new terminal on your side, not from the session you are in:
 
 ```
-ssh -o IdentitiesOnly=yes -i ~/.ssh/<key> admin@203.0.113.10 'id -un'
-ssh -t admin@203.0.113.10 'sudo -v && echo sudo-ok'
+ssh -o IdentitiesOnly=yes -i ~/.ssh/<key> sysadmin@203.0.113.10 'id -un'
+ssh -t sysadmin@203.0.113.10 'sudo -v && echo sudo-ok'
 ```
 
 **Passwordless sudo** lets an agent work without someone typing a password, but it also means
@@ -66,9 +70,9 @@ has no dot, because sudo silently skips names with a dot (tested: `visudo -cf` p
 `parsed OK` for `/etc/sudoers.d/admin.conf` and sudo still asked for a password):
 
 ```
-echo 'admin ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/90-admin >/dev/null
-sudo chmod 440 /etc/sudoers.d/90-admin
-sudo visudo -cf /etc/sudoers.d/90-admin && sudo -l -U admin   # shows "(ALL) NOPASSWD: ALL"
+echo 'sysadmin ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/90-sysadmin >/dev/null
+sudo chmod 440 /etc/sudoers.d/90-sysadmin
+sudo visudo -cf /etc/sudoers.d/90-sysadmin && sudo -l -U sysadmin   # shows "(ALL) NOPASSWD: ALL"
 ```
 
 ## SSH: a drop-in, read back, then reload
@@ -110,8 +114,8 @@ earlier file forcing `PasswordAuthentication yes`, a password login was still re
 Verify from your side, each in a new connection:
 
 ```
-ssh admin@203.0.113.10 true && echo key-ok
-ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password admin@203.0.113.10
+ssh sysadmin@203.0.113.10 true && echo key-ok
+ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password sysadmin@203.0.113.10
 #   -> Permission denied (publickey).
 ssh root@203.0.113.10                         # -> Permission denied
 ```
@@ -283,16 +287,12 @@ it in steady use, the server needs more memory.
 - **Turning off SELinux** on the RHEL family to make something work. Find the denial
   (`sudo ausearch -m avc -ts recent`) and fix the label or the boolean.
 
-`AllowUsers admin deploy` in the drop-in is worth it when the person agrees, with a known cost:
+`AllowUsers sysadmin deploy` in the drop-in is worth it when the person agrees, with a known cost:
 every new account that needs SSH later (a CI deploy user) must be added there, or it is refused.
 
 ## Traps
 
-- **A drop-in that never takes effect.** Another file sorts first. `sshd -t` does not warn;
-  `sshd -T` shows it.
-- **Root's keys copied with their `command=` option,** so the new user is told to log in as
-  someone else and disconnected.
-- **A sudoers file with a dot in its name,** passing `visudo -cf` and ignored by sudo.
+- **Root's keys copied with their `command=` option:** the new user is told to log in elsewhere.
 - **fail2ban "installed" but failed** on Debian 12; check `systemctl is-active fail2ban`, not
   the install log.
 - **A port change on Ubuntu 24.04 that does nothing** until `daemon-reload` and a restart of

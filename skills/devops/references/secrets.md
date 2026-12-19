@@ -224,8 +224,17 @@ gitleaks dir . --redact          # the files as they are on disk now
 ```
 
 In the test, `dir` found nothing in a repository whose second commit had added a token and whose
-third had removed it; `git` found it, with the commit and the file. Run it from the official image
-(`ghcr.io/gitleaks/gitleaks`) or a release binary. Treat every finding as leaked and go through
+third had removed it; `git` found it, with the commit and the file. Run it from a release binary
+or from the official image, pinned by tag and digest so a moved tag cannot swap the code that
+reads the person's secrets, with no network and the repository mounted read-only:
+
+```
+docker run --rm --network none -v "$PWD:/repo:ro" \
+  ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+  git /repo --redact
+```
+
+Treat every finding as leaked and go through
 the steps above; a clean scan is evidence, not proof, since scanners know common key shapes and
 miss a plain password. TruffleHog is a second opinion; its verification mode sends each candidate
 to the provider to test it, so ask before using that on someone's secrets.
@@ -255,4 +264,5 @@ to the provider to test it, so ask before using that on someone's secrets.
 Checked against: sops 3.13.3 and age 1.3.2 (release binaries, debian:13 and macOS), kind 0.33.0
 with Kubernetes 1.37.0, Docker 29.8 with Compose 5.6.0 and Docker 26.1.5 with Compose 2.26.1 on
 debian:13, systemd 257 on debian:13, OpenSSH 10.0p2, gitleaks 8.30.1 (official image),
-git-filter-repo from PyPI, 2026-11-12.
+git-filter-repo from PyPI, 2026-11-12; the pinned gitleaks with no network on a read-only mount,
+2026-12-19.

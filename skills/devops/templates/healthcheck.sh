@@ -13,7 +13,9 @@
 #   DISK_MAX_PERCENT  a problem at or above this use of space or inodes (default: 85)
 #   CERT_MIN_DAYS     a problem when the certificate has fewer days left (default: 14)
 #   ALERT_URL         optional: problems and recoveries are POSTed there as plain text,
-#                     only when the set of problems changes, so a long outage sends one alert
+#                     only when the set of problems changes, so a long outage sends one alert;
+#                     the text names the host name, the address (without any user, password or
+#                     query) and the problems, nothing more
 #
 # Needs bash, curl 7.75 or later, openssl, GNU df and GNU date.
 set -uo pipefail
@@ -29,6 +31,13 @@ if [ -z "$url" ]; then
     exit 2
 fi
 
+# The address as the messages show it, without a user and password, a query or a fragment:
+# any of them can hold a token, and the messages go to the journal and to ALERT_URL.
+shown="${url%%[?#]*}"
+if [[ "$shown" =~ ^([A-Za-z][A-Za-z0-9+.-]*://)[^/]*@(.*)$ ]]; then
+    shown="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+fi
+
 problems=()
 notes=()
 
@@ -38,8 +47,8 @@ result=$(curl --silent --output /dev/null --max-time 15 --retry 2 --retry-delay 
 code="${result%% *}"
 case "$code" in
     2??|3??) notes+=("url $code") ;;
-    000) problems+=("url: $url did not answer: ${result#* }") ;;
-    *) problems+=("url: $url answered HTTP $code") ;;
+    000) problems+=("url: $shown did not answer: ${result#* }") ;;
+    *) problems+=("url: $shown answered HTTP $code") ;;
 esac
 
 # 2. Space and inodes. A filesystem out of inodes refuses new files while df -h shows room.
@@ -59,8 +68,8 @@ for path in $disk_paths; do
 done
 
 # 3. Days left on the certificate the server really sends (by name, with SNI).
-if [[ "$url" == https://* ]]; then
-    hostport="${url#https://}"
+if [[ "$shown" == https://* ]]; then
+    hostport="${shown#https://}"
     hostport="${hostport%%/*}"
     host="${hostport%%:*}"
     port=443
@@ -103,7 +112,7 @@ if [ -n "${ALERT_URL:-}" ]; then
         if [ -n "$keys" ]; then
             message=$(printf '%s: problems found\n' "$(hostname)"; printf '%s\n' "${problems[@]}")
         else
-            message="$(hostname): recovered, all checks pass for $url"
+            message="$(hostname): recovered, all checks pass for $shown"
         fi
         if printf '%s\n' "$message" | curl --silent --show-error --fail --max-time 15 \
             --data-binary @- "$ALERT_URL" >/dev/null; then

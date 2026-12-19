@@ -25,7 +25,7 @@ How you logged in matters for what you may change. The SSH log says it in one li
 
 ```
 sudo journalctl -u ssh -u sshd -o cat | grep Accepted | tail -n 3
-# Accepted publickey for admin from 198.51.100.7 port 50514 ssh2: ED25519 SHA256:...
+# Accepted publickey for sysadmin from 198.51.100.7 port 50514 ssh2: ED25519 SHA256:...
 ```
 
 If that says `password`, turning passwords off would lock out whoever logs in that way, perhaps
@@ -120,12 +120,12 @@ what you meant (all three reproduced on Debian 12 and AlmaLinux 9):
 - an apt file named `52local.local` is skipped with only a notice from apt.
 
 So pair each check with a read-back. When sshd has `Match` blocks, read the values for one
-connection with `sudo sshd -T -C user=admin,host=client.example.com,addr=192.0.2.1`.
+connection with `sudo sshd -T -C user=sysadmin,host=client.example.com,addr=192.0.2.1`.
 
 | Change | Check before reload | Effective state |
 |---|---|---|
 | sshd | `sudo sshd -t` | `sudo sshd -T` |
-| sudo | `sudo visudo -cf <file>` | `sudo -l -U admin` |
+| sudo | `sudo visudo -cf <file>` | `sudo -l -U sysadmin` |
 | fail2ban | `sudo fail2ban-client -t` | `sudo fail2ban-client status sshd` |
 | nftables | `sudo nft -c -f <file>` | `sudo nft list ruleset` |
 | ufw's iptables files | `sudo iptables-restore --test --noflush < <file>` | `sudo iptables -S` |
@@ -134,15 +134,32 @@ connection with `sudo sshd -T -C user=admin,host=client.example.com,addr=192.0.2
 the port sshd really listens on (`ss -tlnp | grep ssh`).
 
 **4. Arm a timed automatic revert for firewall and network changes,** so that if you lose access
-the server undoes the change on its own:
+the server undoes the change on its own. The revert puts back the state that worked, not "no
+firewall": turning a firewall that was on off as a safety net would leave the server open to
+everything. Save ufw's own files first, then arm the revert:
 
 ```
-sudo systemd-run --on-active=5min --timer-property=AccuracySec=1s \
-  --unit=fw-revert /usr/sbin/ufw --force disable
+sudo sh -c 'umask 077 && rm -rf /root/fw-known-good && mkdir /root/fw-known-good &&
+  cp -a /etc/ufw /root/fw-known-good/ && cp -a /etc/default/ufw /root/fw-known-good/default-ufw'
+sudo systemd-run --on-active=5min --timer-property=AccuracySec=1s --unit=fw-revert \
+  sh -c 'cp -a /root/fw-known-good/default-ufw /etc/default/ufw || echo "fw-revert: restore failed" >&2; cp -a /root/fw-known-good/ufw/. /etc/ufw/ || echo "fw-revert: restore failed" >&2; if grep -q "^ENABLED=yes" /etc/ufw/ufw.conf; then ufw reload; else ufw --force disable; fi'
 systemctl list-timers fw-revert.timer         # armed
-# ... make the change, then open a NEW connection from your side ...
+# ... prepare the change; right before the step that takes effect (ufw --force enable, ufw reload):
+systemctl is-active fw-revert.timer           # "active"; anything else: it fired, start again
+# ... take that step, then open a NEW connection from your side ...
 sudo systemctl stop fw-revert.timer           # cancel once the new connection works
 ```
+
+It puts ufw's files back, `/etc/default/ufw` (IPv6 and the default policies) first, then reloads
+a firewall that was on, or turns off one that was off: on a server where ufw had never been
+enabled, the state that worked is off, and off is where it goes back to. It touches only ufw's
+rules, so Docker's and kube-proxy's chains stay as they are. Tested in a debian:12 container
+with ufw 0.36.2: a firewall that was on came back on with its SSH rule after a change removed
+it, and one turned on for the first time without an SSH rule came back off; one switched to
+`IPV6=no` and `default allow incoming` came back with IPv6 rules and incoming dropped. If you
+find the revert has fired, say so to the person, find what locked you out, and turn the firewall
+back on with the fix in it; until then the server runs with the rules from before your change,
+or with none if it had none.
 
 Why this works: `systemd-run` creates a transient timer owned by systemd, not by your shell, so
 it fires after your connection is gone. Details found while testing it on Debian 12 (systemd
@@ -153,10 +170,9 @@ it fires after your connection is gone. Details found while testing it on Debian
 - The unit name is taken while the timer is armed (`Unit fw-revert.timer was already loaded`),
   so cancel the old one or use a new name. After it fires, the name is free again.
 - A transient timer does not survive a reboot.
-- `ufw disable` takes two or three seconds to finish after the timer fires.
 
-The revert command should be the smallest step that restores access: disable the firewall,
-move a drop-in away and reload. The SSH unit is `ssh` on Debian and Ubuntu and `sshd` on the
+The revert command should be the smallest step that restores what worked: the saved firewall
+state, or a drop-in moved away and a reload. The SSH unit is `ssh` on Debian and Ubuntu and `sshd` on the
 RHEL family, with no alias there, so a revert that names the wrong one moves the file, fails
 to reload, and leaves the running sshd on the config that locked you out. This one reloads
 whichever is running, and fails loudly when neither is:
@@ -177,7 +193,7 @@ sshd with the restored file.
 `systemd-run` needs no extra package.
 
 ```
-echo '/usr/sbin/ufw --force disable' | sudo at now + 5 minutes
+echo 'cp -a /root/fw-known-good/default-ufw /etc/default/ufw || echo "fw-revert: restore failed" >&2; cp -a /root/fw-known-good/ufw/. /etc/ufw/ || echo "fw-revert: restore failed" >&2; if grep -q "^ENABLED=yes" /etc/ufw/ufw.conf; then ufw reload; else ufw --force disable; fi' | sudo at now + 5 minutes
 ```
 
 firewalld and netplan have reverts of their own: a firewalld change made without
@@ -198,7 +214,7 @@ Then find out which layer refuses, from your side:
 
 ```
 nc -vz -w3 203.0.113.10 22
-ssh -v admin@203.0.113.10
+ssh -v sysadmin@203.0.113.10
 ```
 
 - `Connection refused`: the server answered and nothing listens on that port. sshd is down,
@@ -230,7 +246,7 @@ with their yes, because it loses what was written since it was taken.
   that counts is a new connection, from outside, with the account the person will use.
 - **Many SSH connections from an agent.** Running each command as its own `ssh` call trips
   `ufw limit` and can trip fail2ban. Reuse one connection:
-  `ssh -o ControlMaster=auto -o ControlPath=~/.ssh/cm-%C -o ControlPersist=10m admin@host`.
+  `ssh -o ControlMaster=auto -o ControlPath=~/.ssh/cm-%C -o ControlPersist=10m sysadmin@host`.
 - **Two firewalls, one forgotten.** A port can be open on the host and closed at the provider,
   or the other way round. When a test times out, check both.
 - **A ban on your own address.** The checks that prove root and passwords are refused count as
@@ -254,4 +270,6 @@ with their yes, because it loses what was written since it was taken.
 Checked against: systemd 252 and OpenSSH 9.2p1 on debian:12, systemd 255 and OpenSSH 9.6p1 on
 ubuntu:24.04, firewalld 1.3.4 and OpenSSH 9.9p1 on almalinux:9 (AlmaLinux 9.8), ufw 0.36.2,
 fail2ban 1.0.2 and 1.1.0, sudo 1.9.13p3 and 1.9.17p2; the timed sshd revert fired under booted
-systemd on all three and reloaded `ssh` (Debian, Ubuntu) or `sshd` (Alma), 2026-11-12.
+systemd on all three and reloaded `ssh` (Debian, Ubuntu) or `sshd` (Alma), 2026-11-12; the
+ufw-native revert, for a firewall never on, for one that was on, and for one whose
+`/etc/default/ufw` changed, with ufw 0.36.2 on debian:12, 2026-12-19.

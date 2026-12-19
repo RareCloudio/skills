@@ -54,15 +54,16 @@ Start from [templates/kubernetes/](../templates/kubernetes/) even for one quick 
 and give me a URL": a manifest written from memory is where probes, limits and the non-root
 security context go missing (in a trial the pod ran as root, and nothing checked the file). The
 set: namespace, Deployment, Service, a Gateway with HTTPRoutes (or an Ingress), a cert-manager
-Issuer, autoscaler, disruption budget, NetworkPolicy, and a `kustomization.yaml` applying them
-as one; each lists its placeholders at the top. Keep the Deployment and Service, and drop what
+Issuer, autoscaler, disruption budget, NetworkPolicy, and a `kustomization.yaml` applying all but
+the namespace, which a person applies once; each lists its placeholders at the top. Keep the Deployment and Service, and drop what
 does not fit, from the kustomization too. No Gateway or ingress controller: a `type:
 LoadBalancer` Service (billed, so ask) in place of Gateway and Issuer. One pod with a volume:
 `replicas: 1`, `Recreate`, no autoscaler or budget (Volumes, below). Check, then apply:
 
 ```
 kubectl kustomize . > /tmp/<APP>.yaml                      # read what will be sent
-kubeconform -strict -summary /tmp/<APP>.yaml               # or its image, ghcr.io/yannh/kubeconform
+kubeconform -strict -summary /tmp/<APP>.yaml namespace.yaml  # or its pinned image (it needs the network for schemas):
+#   docker run --rm -v /tmp/<APP>.yaml:/m.yaml:ro ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e -strict -summary /m.yaml
 kubectl --context <CONTEXT> apply -f namespace.yaml
 kubectl --context <CONTEXT> -n <APP> create secret generic <APP>-secrets --from-env-file=<FILE>
 kubectl --context <CONTEXT> apply -k . --dry-run=server    # the cluster validates it
@@ -114,11 +115,15 @@ back to. Set the tag in `kustomization.yaml` (`kustomize edit set image <IMAGE>:
 commit's SHA ([ci-cd.md](ci-cd.md)).
 
 **A private registry** needs a pull secret in the app's namespace (secrets do not cross
-namespaces). Use a read-only token made for pulling, not a person's password:
+namespaces). Use a read-only token made for pulling, not a person's password, kept by the person
+in a file only they can read (`<TOKEN_FILE>`), so it never reaches a command line:
 
 ```
+umask 077; dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
+auth=$(printf '%s:%s' '<USER>' "$(cat <TOKEN_FILE>)" | base64 | tr -d '\n')
+printf '{"auths":{"registry.example.com":{"auth":"%s"}}}' "$auth" > "$dir/config.json"
 kubectl --context <CONTEXT> -n <APP> create secret docker-registry <APP>-registry \
-  --docker-server=registry.example.com --docker-username=<USER> --docker-password=<TOKEN>
+  --from-file=.dockerconfigjson="$dir/config.json" && rm -r "$dir"
 ```
 
 Then uncomment `imagePullSecrets` in the Deployment. If every pod in the namespace pulls from
@@ -146,9 +151,9 @@ The state as checked on 2026-11-11, worth checking again when you read this:
 
 - The community **ingress-nginx** controller was retired in March 2026; its repository has been
   archived (read-only) since 2026-03-24. Existing installs keep running, but get no releases, bug
-  fixes or security patches. The Kubernetes Steering Committee quoted research putting it in
-  about half of cloud native environments, so expect to find it. It is a different project from
-  the NGINX Ingress Controller made by F5/NGINX, which is maintained separately.
+  fixes or security patches, and it is in about half of cloud native environments (research the
+  Kubernetes Steering Committee quoted). The NGINX Ingress Controller by F5/NGINX is another,
+  maintained project.
 - The **Ingress API** is stable and is not being removed, but it is frozen: nothing new is added.
   The Kubernetes documentation recommends the **Gateway API** instead. Its latest release was
   v1.7.0 (2026-10-29), and the conformance list at gateway-api.sigs.k8s.io/implementations
@@ -193,7 +198,7 @@ NetworkPolicy says otherwise, so another team's app, or one that was broken into
 app's pods and anything they expose. [templates/kubernetes/networkpolicy.yaml](../templates/kubernetes/networkpolicy.yaml),
 in the kustomization, lets in only the app's own namespace and the gateway's. A network plugin
 has to enforce it (kind's kindnet did); check from another namespace, for example
-`kubectl --context <CONTEXT> -n default run probe --rm -i --restart=Never --image=busybox --
+`kubectl --context <CONTEXT> -n default run probe --rm -i --restart=Never --image=busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 --
 wget -T 4 -qO- http://<APP>.<APP>.svc/healthz`, which times out once the policy is in, while the
 site still answers through the gateway.
 
@@ -302,19 +307,14 @@ under the database's connection limit.
 
 ## Traps
 
-- **The wrong context.** A delete or an apply that went to production. Name the context on
-  every command, read it back to the person before any change.
 - **`kubectl edit` or `kubectl set image` left on a live object.** The cluster drifts from git,
   and the next apply silently undoes the fix. Either is fine for a quick fix by hand that cannot
   wait; then write the same change into the files and commit it, so git and the cluster agree.
-- **One LoadBalancer per app.** Each Gateway or `type: LoadBalancer` Service is usually a billed
-  load balancer; share one Gateway across apps.
-- **A Secret changed, nothing happened.** Pods read environment variables at start; restart the
-  rollout.
 - **Memory limit set from a quiet hour.** The app is OOMKilled at the first busy hour; size it from
   a peak, then watch `kubectl top pods` after launch.
 
 Checked against: kind v0.33.0 (kindest/node v1.37.0, kindnet enforcing the NetworkPolicy; the
 migration Job's wait loop on a passing and a failing Job; the undo warning), kubectl v1.36.2, Helm v4.2.2, Envoy
 Gateway v1.9.3 (Gateway API v1.6.1 CRDs), cert-manager v1.21.3, metrics-server 0.9.0,
-kubeconform v0.8.0, kustomize v5.8.3, podinfo 6.17.0 as the sample app, 2026-11-12.
+kubeconform v0.8.0, kustomize v5.8.3, podinfo 6.17.0 as the sample app, 2026-11-12; the pull
+secret from a token file and the pinned images, kind v0.33.0 and kubectl v1.36.1, 2026-12-19.
